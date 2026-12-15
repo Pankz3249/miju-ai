@@ -99,9 +99,10 @@ export class Room {
       if (this.state) return json({ error: "房间已存在，请重新创建" }, 409);
       const code = String(body.code || roomCode()).toUpperCase();
       const hostId = crypto.randomUUID();
-      this.state = { code, hostId, players: [{ id: hostId, name: String(body.name || "房主").slice(0, 16), role: ROLES[0].id, isHost: true }], phase: "lobby", messages: [], publicClues: [], votes: {}, result: null, started: false };
+      const hostToken = crypto.randomUUID() + crypto.randomUUID();
+      this.state = { code, hostId, players: [{ id: hostId, token: hostToken, name: String(body.name || "房主").slice(0, 16), role: ROLES[0].id, isHost: true }], phase: "lobby", messages: [], publicClues: [], votes: {}, result: null, started: false };
       await this.save();
-      return json({ code, playerId: hostId });
+      return json({ code, playerId: hostId, token: hostToken });
     }
     await this.load();
     if (!this.state) return json({ error: "房间不存在或已失效" }, 404);
@@ -110,26 +111,37 @@ export class Room {
       if (this.state.started) return json({ error: "游戏已经开始，暂不允许加入" }, 409);
       if (this.state.players.length >= MAX_PLAYERS) return json({ error: "房间已满（最多4人）" }, 409);
       const id = crypto.randomUUID();
+      const token = crypto.randomUUID() + crypto.randomUUID();
       const role = ROLES[this.state.players.length].id;
-      this.state.players.push({ id, name: String(body.name || "玩家").slice(0, 16), role, isHost: false });
+      this.state.players.push({ id, token, name: String(body.name || "玩家").slice(0, 16), role, isHost: false });
       await this.save();
-      return json({ code: this.state.code, playerId: id });
+      return json({ code: this.state.code, playerId: id, token });
     }
     if (url.pathname === "/ws") {
       if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected websocket", { status: 426 });
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       const playerId = url.searchParams.get("playerId");
-      const player = this.state.players.find(p => p.id === playerId);
-      if (!player) return json({ error: "玩家身份无效，请重新加入房间" }, 401);
+      const token = url.searchParams.get("token");
+      const player = this.state.players.find(p => p.id === playerId && (
+        (p.token && token && p.token === token) || (!p.token && !token)
+      ));
+      if (!player) return json({ error: "玩家身份无效或已被移出房间，请重新加入" }, 401);
       server.accept();
       this.sockets.set(playerId, server);
       server.addEventListener("message", async event => {
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
         await this.handleMessage(playerId, msg);
       });
-      server.addEventListener("close", () => { this.sockets.delete(playerId); this.broadcast(); });
-      server.addEventListener("error", () => { this.sockets.delete(playerId); });
+      server.addEventListener("close", () => {
+        if (this.sockets.get(playerId) === server) {
+          this.sockets.delete(playerId);
+          this.broadcast();
+        }
+      });
+      server.addEventListener("error", () => {
+        if (this.sockets.get(playerId) === server) this.sockets.delete(playerId);
+      });
       this.send(server, { type: "state", state: this.publicState(), me: { id: player.id, name: player.name, role: player.role, intro: ROLES.find(r => r.id === player.role)?.intro, secret: ROLES.find(r => r.id === player.role)?.secret } });
       this.broadcast();
       return new Response(null, { status: 101, webSocket: client });
@@ -162,6 +174,22 @@ export class Room {
         const winner = Object.entries(counts).sort((a,b) => b[1]-a[1])[0]?.[0];
         this.state.result = winner ? `票数最高的玩家：${this.state.players.find(p => p.id === winner)?.name || "未知"}。${SCRIPT.solution}` : SCRIPT.solution;
         this.state.messages.push({ id: crypto.randomUUID(), from: "AI DM", content: "投票结束，公布本局真相。", at: Date.now() });
+      }
+    } else if (msg.type === "kick" && player.isHost) {
+      const target = this.state.players.find(p => p.id === msg.target && !p.isHost);
+      if (target) {
+        const targetSocket = this.sockets.get(target.id);
+        if (targetSocket) {
+          this.send(targetSocket, { type: "kicked", text: "房主已将你移出房间。" });
+          try { targetSocket.close(4001, "Removed by host"); } catch {}
+          this.sockets.delete(target.id);
+        }
+        this.state.players = this.state.players.filter(p => p.id !== target.id);
+        delete this.state.votes[target.id];
+        for (const voterId of Object.keys(this.state.votes)) {
+          if (this.state.votes[voterId] === target.id) delete this.state.votes[voterId];
+        }
+        this.state.messages.push({ id: crypto.randomUUID(), from: "系统", content: `${target.name} 已被房主移出房间。`, at: Date.now() });
       }
     } else if (msg.type === "vote" && this.state.phase === "voting") {
       const target = this.state.players.find(p => p.id === msg.target);
