@@ -73,7 +73,38 @@ export class Room {
     if (!this.state) this.state = await this.ctx.storage.get("state") || null;
     return this.state;
   }
-  async save() { await this.ctx.storage.put("state", this.state); }
+  async save() {
+    if (this.state) await this.ctx.storage.put("state", this.state);
+    else await this.ctx.storage.delete("state");
+  }
+  findAuthorizedPlayer(body) {
+    if (!body || !body.playerId || !body.token) return null;
+    return this.state?.players.find(p => p.id === body.playerId && p.token && p.token === body.token) || null;
+  }
+  removePlayer(playerId) {
+    const target = this.state.players.find(p => p.id === playerId);
+    if (!target) return null;
+    const socket = this.sockets.get(playerId);
+    if (socket) {
+      this.sockets.delete(playerId);
+      try { socket.close(4002, "Seat released"); } catch {}
+    }
+    this.state.players = this.state.players.filter(p => p.id !== playerId);
+    delete this.state.votes[playerId];
+    for (const voterId of Object.keys(this.state.votes)) {
+      if (this.state.votes[voterId] === playerId) delete this.state.votes[voterId];
+    }
+    return target;
+  }
+  async closeRoom(message = "房间已关闭。") {
+    for (const socket of this.sockets.values()) {
+      this.send(socket, { type: "room_closed", text: message });
+      try { socket.close(4003, "Room closed"); } catch {}
+    }
+    this.sockets.clear();
+    this.state = null;
+    await this.ctx.storage.deleteAll();
+  }
   publicState() {
     const s = this.state;
     return {
@@ -106,13 +137,51 @@ export class Room {
     }
     await this.load();
     if (!this.state) return json({ error: "房间不存在或已失效" }, 404);
+    if (url.pathname === "/session" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const player = this.findAuthorizedPlayer(body);
+      return player ? json({ valid: true, playerId: player.id }) : json({ valid: false, error: "身份凭证已失效" }, 401);
+    }
+    if (url.pathname === "/leave" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const player = this.findAuthorizedPlayer(body);
+      if (!player) return json({ error: "身份凭证已失效，可能已离开或被移出房间" }, 401);
+      if (player.isHost) {
+        const remaining = this.state.players.filter(p => p.id !== player.id);
+        if (remaining.length === 0) {
+          await this.closeRoom("房主已离开，房间自动关闭。");
+          return json({ ok: true, closed: true });
+        }
+        const nextHost = remaining.find(p => this.sockets.has(p.id)) || remaining[0];
+        this.state.hostId = nextHost.id;
+        nextHost.isHost = true;
+        this.removePlayer(player.id);
+        this.state.messages.push({ id: crypto.randomUUID(), from: "系统", content: `房主已离开，${nextHost.name} 接任新房主。`, at: Date.now() });
+      } else {
+        this.removePlayer(player.id);
+        this.state.messages.push({ id: crypto.randomUUID(), from: "系统", content: `${player.name} 已主动离开房间。`, at: Date.now() });
+      }
+      await this.save();
+      this.broadcast();
+      return json({ ok: true, closed: false });
+    }
+    if (url.pathname === "/dissolve" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      const player = this.findAuthorizedPlayer(body);
+      if (!player) return json({ error: "身份凭证已失效" }, 401);
+      if (!player.isHost) return json({ error: "只有房主可以解散房间" }, 403);
+      await this.closeRoom("房主已解散房间。");
+      return json({ ok: true });
+    }
     if (url.pathname === "/join" && request.method === "POST") {
       const body = await request.json().catch(() => ({}));
       if (this.state.started) return json({ error: "游戏已经开始，暂不允许加入" }, 409);
       if (this.state.players.length >= MAX_PLAYERS) return json({ error: "房间已满（最多4人）" }, 409);
       const id = crypto.randomUUID();
       const token = crypto.randomUUID() + crypto.randomUUID();
-      const role = ROLES[this.state.players.length].id;
+      const usedRoles = new Set(this.state.players.map(p => p.role));
+      const role = ROLES.find(r => !usedRoles.has(r.id))?.id;
+      if (!role) return json({ error: "没有可用角色了" }, 409);
       this.state.players.push({ id, token, name: String(body.name || "玩家").slice(0, 16), role, isHost: false });
       await this.save();
       return json({ code: this.state.code, playerId: id, token });
@@ -179,16 +248,8 @@ export class Room {
       const target = this.state.players.find(p => p.id === msg.target && !p.isHost);
       if (target) {
         const targetSocket = this.sockets.get(target.id);
-        if (targetSocket) {
-          this.send(targetSocket, { type: "kicked", text: "房主已将你移出房间。" });
-          try { targetSocket.close(4001, "Removed by host"); } catch {}
-          this.sockets.delete(target.id);
-        }
-        this.state.players = this.state.players.filter(p => p.id !== target.id);
-        delete this.state.votes[target.id];
-        for (const voterId of Object.keys(this.state.votes)) {
-          if (this.state.votes[voterId] === target.id) delete this.state.votes[voterId];
-        }
+        if (targetSocket) this.send(targetSocket, { type: "kicked", text: "房主已将你移出房间。" });
+        this.removePlayer(target.id);
         this.state.messages.push({ id: crypto.randomUUID(), from: "系统", content: `${target.name} 已被房主移出房间。`, at: Date.now() });
       }
     } else if (msg.type === "vote" && this.state.phase === "voting") {
