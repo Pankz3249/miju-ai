@@ -51,9 +51,12 @@ export default {
         return stub.fetch("https://room/join", { method: "POST", body: JSON.stringify(body) });
       }
       if (url.pathname.startsWith("/api/room/")) {
-        const code = url.pathname.split("/").pop().toUpperCase();
+        const parts = url.pathname.split("/").filter(Boolean);
+        const code = (parts[2] || "").toUpperCase();
+        const subpath = "/" + parts.slice(3).join("/");
+        if (!/^[A-HJ-NP-Z2-9]{5}$/.test(code)) return json({ error: "房间码无效" }, 400);
         const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-        return stub.fetch(new Request("https://room" + url.pathname.replace("/api/room/" + code, "") + url.search, request));
+        return stub.fetch(new Request("https://room" + subpath + url.search, request));
       }
     }
     return env.ASSETS.fetch(request);
