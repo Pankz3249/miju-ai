@@ -33,10 +33,16 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       if (url.pathname === "/api/create" && request.method === "POST") {
-        let code = roomCode();
-        let id = env.ROOMS.idFromName(code);
-        let stub = env.ROOMS.get(id);
-        return stub.fetch("https://room/create", { method: "POST", body: await request.text() });
+        const code = roomCode();
+        const id = env.ROOMS.idFromName(code);
+        const stub = env.ROOMS.get(id);
+        const body = await request.json().catch(() => ({}));
+        body.code = code;
+        return stub.fetch("https://room/create", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body)
+        });
       }
       if (url.pathname === "/api/join" && request.method === "POST") {
         const body = await request.json().catch(() => ({}));
@@ -85,9 +91,10 @@ export class Room {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/create" && request.method === "POST") {
+      await this.load();
       const body = await request.json().catch(() => ({}));
       if (this.state) return json({ error: "房间已存在，请重新创建" }, 409);
-      const code = roomCode();
+      const code = String(body.code || roomCode()).toUpperCase();
       const hostId = crypto.randomUUID();
       this.state = { code, hostId, players: [{ id: hostId, name: String(body.name || "房主").slice(0, 16), role: ROLES[0].id, isHost: true }], phase: "lobby", messages: [], publicClues: [], votes: {}, result: null, started: false };
       await this.save();
