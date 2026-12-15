@@ -21,6 +21,17 @@ const SCRIPT = {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 }
+function shuffledRoles(count) {
+  const roles = [...ROLES];
+  for (let i = roles.length - 1; i > 0; i--) {
+    const random = new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const j = random[0] % (i + 1);
+    [roles[i], roles[j]] = [roles[j], roles[i]];
+  }
+  return roles.slice(0, count);
+}
+
 function roomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let out = "";
@@ -71,6 +82,10 @@ export class Room {
   }
   async load() {
     if (!this.state) this.state = await this.ctx.storage.get("state") || null;
+    // 兼容旧版本：尚未开局的旧房间也改为待分配状态。
+    if (this.state && !this.state.started) {
+      for (const player of this.state.players) player.role = null;
+    }
     return this.state;
   }
   async save() {
@@ -131,7 +146,7 @@ export class Room {
       const code = String(body.code || roomCode()).toUpperCase();
       const hostId = crypto.randomUUID();
       const hostToken = crypto.randomUUID() + crypto.randomUUID();
-      this.state = { code, hostId, players: [{ id: hostId, token: hostToken, name: String(body.name || "房主").slice(0, 16), role: ROLES[0].id, isHost: true }], phase: "lobby", messages: [], publicClues: [], votes: {}, result: null, started: false };
+      this.state = { code, hostId, players: [{ id: hostId, token: hostToken, name: String(body.name || "房主").slice(0, 16), role: null, isHost: true }], phase: "lobby", messages: [], publicClues: [], votes: {}, result: null, started: false };
       await this.save();
       return json({ code, playerId: hostId, token: hostToken });
     }
@@ -179,10 +194,7 @@ export class Room {
       if (this.state.players.length >= MAX_PLAYERS) return json({ error: "房间已满（最多4人）" }, 409);
       const id = crypto.randomUUID();
       const token = crypto.randomUUID() + crypto.randomUUID();
-      const usedRoles = new Set(this.state.players.map(p => p.role));
-      const role = ROLES.find(r => !usedRoles.has(r.id))?.id;
-      if (!role) return json({ error: "没有可用角色了" }, 409);
-      this.state.players.push({ id, token, name: String(body.name || "玩家").slice(0, 16), role, isHost: false });
+      this.state.players.push({ id, token, name: String(body.name || "玩家").slice(0, 16), role: null, isHost: false });
       await this.save();
       return json({ code: this.state.code, playerId: id, token });
     }
@@ -228,6 +240,9 @@ export class Room {
       if (this.state.players.length < 2) {
         this.send(this.sockets.get(playerId), { type: "notice", text: "至少需要2名真人玩家才能开始。" }); return;
       }
+      // 只在开局时统一随机分配，避免进入顺序决定角色。
+      const assignedRoles = shuffledRoles(this.state.players.length);
+      this.state.players.forEach((p, index) => { p.role = assignedRoles[index].id; });
       this.state.started = true; this.state.phase = "investigation";
       this.state.messages.push({ id: crypto.randomUUID(), from: "AI DM", content: "游戏开始！请先阅读各自的角色秘密。第一轮调查开始。", at: Date.now() });
       this.state.publicClues.push(SCRIPT.clues[0]);

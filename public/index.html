@@ -101,10 +101,24 @@ async function dissolveRoom(){
 $("leaveBtn").onclick=leaveRoom;
 $("dissolveBtn").onclick=dissolveRoom;
 const phases={lobby:"等待玩家",investigation:"调查阶段",discussion:"自由讨论",voting:"投票阶段",ending:"结局揭晓"};
-function render(){const s=lastState,m=lastMe;if(!s)return;$("scriptTitle").textContent=s.title;$("scriptIntro").textContent=s.intro;$("phase").textContent=phases[s.phase]||s.phase;$("myRole").innerHTML=`<b>${m.role==="detective"?"侦探":m.role==="doctor"?"医生":m.role==="writer"?"作家":"守夜人"}</b><p>${m.intro||""}</p><hr><b>你的秘密</b><p>${m.secret||""}</p>`;$("players").innerHTML=s.players.map(p=>`<div class="player"><b>${escapeHtml(p.name)}</b><div class="muted">${p.role==="detective"?"侦探":p.role==="doctor"?"医生":p.role==="writer"?"作家":"守夜人"} ${p.isHost?"· 房主":""}</div><small>${p.connected?"在线":"离线"}</small>${m&&s.players.some(x=>x.id===m.id&&x.isHost)&&!p.isHost?`<button class="secondary" style="margin-top:8px;padding:6px 10px" data-kick="${p.id}">移出房间</button>`:""}</div>`).join("");
+function send(payload){
+  if(!socket || socket.readyState!==WebSocket.OPEN){
+    $("connection").textContent="连接尚未就绪，操作未发送；请稍后重试。";
+    return false;
+  }
+  try{
+    socket.send(JSON.stringify(payload));
+    return true;
+  }catch(e){
+    $("connection").textContent="发送失败，连接可能已中断；请稍后重试。";
+    return false;
+  }
+}
+function roleName(id){return ({detective:"侦探",doctor:"医生",writer:"作家",guard:"守夜人"})[id]||"待分配"}
+function render(){const s=lastState,m=lastMe;if(!s)return;$("scriptTitle").textContent=s.title;$("scriptIntro").textContent=s.intro;$("phase").textContent=phases[s.phase]||s.phase;$("myRole").innerHTML=m&&m.role?`<b>${roleName(m.role)}</b><p>${m.intro||""}</p><hr><b>你的秘密</b><p>${m.secret||""}</p>`:"<b>等待开局后随机分配角色…</b>";$("players").innerHTML=s.players.map(p=>`<div class="player"><b>${escapeHtml(p.name)}</b><div class="muted">${p.role?roleName(p.role):"等待分配角色"} ${p.isHost?"· 房主":""}</div><small>${p.connected?"在线":"离线"}</small>${m&&s.players.some(x=>x.id===m.id&&x.isHost)&&!p.isHost?`<button class="secondary" style="margin-top:8px;padding:6px 10px" data-kick="${p.id}">移出房间</button>`:""}</div>`).join("");
 document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{if(confirm("确定将这名玩家移出房间？"))send({type:"kick",target:b.dataset.kick})});$("clues").innerHTML=s.clues.length?s.clues.map(c=>`<div class="clue">${escapeHtml(c)}</div>`).join(""):"游戏开始后，DM 会逐步发放线索。";$("chat").innerHTML=s.messages.map(x=>`<div class="msg"><b>${escapeHtml(x.from)}：</b>${escapeHtml(x.content)}</div>`).join("");$("chat").scrollTop=$("chat").scrollHeight;const amHost=!!(m&&s.players.find(p=>p.id===m.id)?.isHost);$("dissolveBtn").classList.toggle("hidden",!amHost);$("startBtn").classList.toggle("hidden",!amHost||s.phase!=="lobby");$("nextBtn").classList.toggle("hidden",!amHost||s.phase==="lobby"||s.phase==="ending");$("nextBtn").textContent=s.phase==="voting"?"公布结局":"推进下一阶段";$("votes").innerHTML=s.phase==="voting"?s.players.filter(p=>p.id!==m.id).map(p=>`<button class="secondary" data-vote="${p.id}">投给 ${escapeHtml(p.name)}</button>`).join(""):"投票阶段开放后可在此选择。";document.querySelectorAll("[data-vote]").forEach(b=>b.onclick=()=>send({type:"vote",target:b.dataset.vote}));$("result").textContent=s.result||""}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("startBtn").onclick=()=>send({type:"start"});$("nextBtn").onclick=()=>send({type:"next"});$("sendBtn").onclick=()=>{const v=$("chatInput").value.trim();if(v){send({type:"chat",content:v});$("chatInput").value=""}};$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click()});
+$("startBtn").onclick=()=>send({type:"start"});$("nextBtn").onclick=()=>send({type:"next"});$("sendBtn").onclick=()=>{const v=$("chatInput").value.trim();if(v&&send({type:"chat",content:v}))$("chatInput").value=""};$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click()});
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);$("copyCode").textContent="已复制"}catch{$("copyCode").textContent=roomCode}};
 $("speakBtn").onclick=()=>{if(!lastState)return;const latest=[...lastState.messages].reverse().find(x=>x.from==="AI DM");if(!latest){speechSynthesis.speak(new SpeechSynthesisUtterance("欢迎来到雾夜山庄。"));return}const u=new SpeechSynthesisUtterance(latest.content);u.lang="zh-CN";speechSynthesis.speak(u)};
 const saved=localStorage.getItem("miju-session");if(saved){try{const s=JSON.parse(saved);roomCode=s.roomCode;playerId=s.playerId;recoveryToken=s.token||"";$("home").classList.add("hidden");$("game").classList.remove("hidden");$("roomCode").textContent=roomCode;connect()}catch{localStorage.removeItem("miju-session")}}
