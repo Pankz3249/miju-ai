@@ -1,0 +1,163 @@
+const MAX_PLAYERS = 4;
+const ROLES = [
+  { id: "detective", name: "侦探", intro: "你负责梳理证词，找出关键矛盾。", secret: "你在案发前收到过一封匿名信，但暂时不要主动公开。" },
+  { id: "doctor", name: "医生", intro: "你熟悉现场伤情与医学线索。", secret: "死者的死亡时间可能比警方推测的更早。" },
+  { id: "writer", name: "作家", intro: "你与死者有过长期往来。", secret: "你曾在案发当晚修改过自己的行程记录。" },
+  { id: "guard", name: "守夜人", intro: "你熟悉宅邸的出入口和监控。", secret: "案发当晚有一段监控录像缺失。" }
+];
+
+const SCRIPT = {
+  title: "雾夜山庄",
+  intro: "暴雨封山的夜晚，山庄主人被发现死于书房。四位来客各有隐情。请结合线索与证词，找出真相。",
+  clues: [
+    "书房窗户内侧有一道新鲜划痕。",
+    "壁炉灰烬中发现半张被烧毁的便笺。",
+    "走廊时钟比大厅时钟慢了十七分钟。",
+    "管家称午夜前曾听见书房传来两次敲击声。"
+  ],
+  solution: "真相：守夜人隐瞒了监控缺失的原因，但缺失录像本身并不能直接证明他是凶手。关键在于时钟偏差与证词时间线。"
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+}
+function roomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 5; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) {
+      if (url.pathname === "/api/create" && request.method === "POST") {
+        let code = roomCode();
+        let id = env.ROOMS.idFromName(code);
+        let stub = env.ROOMS.get(id);
+        return stub.fetch("https://room/create", { method: "POST", body: await request.text() });
+      }
+      if (url.pathname === "/api/join" && request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        if (!/^[A-HJ-NP-Z2-9]{5}$/.test((body.code || "").toUpperCase())) return json({ error: "房间码格式不正确" }, 400);
+        const stub = env.ROOMS.get(env.ROOMS.idFromName(body.code.toUpperCase()));
+        return stub.fetch("https://room/join", { method: "POST", body: JSON.stringify(body) });
+      }
+      if (url.pathname.startsWith("/api/room/")) {
+        const code = url.pathname.split("/").pop().toUpperCase();
+        const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+        return stub.fetch(new Request("https://room" + url.pathname.replace("/api/room/" + code, "") + url.search, request));
+      }
+    }
+    return env.ASSETS.fetch(request);
+  }
+};
+
+export class Room {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.state = null;
+    this.sockets = new Map();
+  }
+  async load() {
+    if (!this.state) this.state = await this.ctx.storage.get("state") || null;
+    return this.state;
+  }
+  async save() { await this.ctx.storage.put("state", this.state); }
+  publicState() {
+    const s = this.state;
+    return {
+      code: s.code, title: SCRIPT.title, intro: SCRIPT.intro,
+      players: s.players.map(p => ({ id: p.id, name: p.name, role: p.role, isHost: p.isHost, connected: !!this.sockets.has(p.id) })),
+      phase: s.phase, messages: s.messages.slice(-80), clues: s.publicClues,
+      votes: s.votes, result: s.result
+    };
+  }
+  send(socket, payload) { try { socket.send(JSON.stringify(payload)); } catch {} }
+  broadcast() {
+    const pub = this.publicState();
+    for (const [id, socket] of this.sockets) {
+      const player = this.state.players.find(p => p.id === id);
+      this.send(socket, { type: "state", state: pub, me: player ? { id: player.id, name: player.name, role: player.role, intro: ROLES.find(r => r.id === player.role)?.intro, secret: ROLES.find(r => r.id === player.role)?.secret } : null });
+    }
+  }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/create" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      if (this.state) return json({ error: "房间已存在，请重新创建" }, 409);
+      const code = roomCode();
+      const hostId = crypto.randomUUID();
+      this.state = { code, hostId, players: [{ id: hostId, name: String(body.name || "房主").slice(0, 16), role: ROLES[0].id, isHost: true }], phase: "lobby", messages: [], publicClues: [], votes: {}, result: null, started: false };
+      await this.save();
+      return json({ code, playerId: hostId });
+    }
+    await this.load();
+    if (!this.state) return json({ error: "房间不存在或已失效" }, 404);
+    if (url.pathname === "/join" && request.method === "POST") {
+      const body = await request.json().catch(() => ({}));
+      if (this.state.started) return json({ error: "游戏已经开始，暂不允许加入" }, 409);
+      if (this.state.players.length >= MAX_PLAYERS) return json({ error: "房间已满（最多4人）" }, 409);
+      const id = crypto.randomUUID();
+      const role = ROLES[this.state.players.length].id;
+      this.state.players.push({ id, name: String(body.name || "玩家").slice(0, 16), role, isHost: false });
+      await this.save();
+      return json({ code: this.state.code, playerId: id });
+    }
+    if (url.pathname === "/ws") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected websocket", { status: 426 });
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      const playerId = url.searchParams.get("playerId");
+      const player = this.state.players.find(p => p.id === playerId);
+      if (!player) return json({ error: "玩家身份无效，请重新加入房间" }, 401);
+      server.accept();
+      this.sockets.set(playerId, server);
+      server.addEventListener("message", async event => {
+        let msg; try { msg = JSON.parse(event.data); } catch { return; }
+        await this.handleMessage(playerId, msg);
+      });
+      server.addEventListener("close", () => { this.sockets.delete(playerId); this.broadcast(); });
+      server.addEventListener("error", () => { this.sockets.delete(playerId); });
+      this.send(server, { type: "state", state: this.publicState(), me: { id: player.id, name: player.name, role: player.role, intro: ROLES.find(r => r.id === player.role)?.intro, secret: ROLES.find(r => r.id === player.role)?.secret } });
+      this.broadcast();
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    return json({ error: "未知接口" }, 404);
+  }
+  async handleMessage(playerId, msg) {
+    const player = this.state.players.find(p => p.id === playerId);
+    if (!player) return;
+    if (msg.type === "chat") {
+      const content = String(msg.content || "").trim().slice(0, 500);
+      if (!content) return;
+      this.state.messages.push({ id: crypto.randomUUID(), from: player.name, content, at: Date.now() });
+    } else if (msg.type === "start" && player.isHost && !this.state.started) {
+      if (this.state.players.length < 2) {
+        this.send(this.sockets.get(playerId), { type: "notice", text: "至少需要2名真人玩家才能开始。" }); return;
+      }
+      this.state.started = true; this.state.phase = "investigation";
+      this.state.messages.push({ id: crypto.randomUUID(), from: "AI DM", content: "游戏开始！请先阅读各自的角色秘密。第一轮调查开始。", at: Date.now() });
+      this.state.publicClues.push(SCRIPT.clues[0]);
+    } else if (msg.type === "next" && player.isHost) {
+      const phases = ["investigation", "discussion", "voting", "ending"];
+      const idx = phases.indexOf(this.state.phase);
+      this.state.phase = phases[Math.min(idx + 1, phases.length - 1)];
+      if (this.state.phase === "investigation" && this.state.publicClues.length < SCRIPT.clues.length) this.state.publicClues.push(SCRIPT.clues[this.state.publicClues.length]);
+      if (this.state.phase === "discussion") this.state.messages.push({ id: crypto.randomUUID(), from: "AI DM", content: "进入自由讨论阶段。每位玩家请说明自己的时间线。", at: Date.now() });
+      if (this.state.phase === "voting") this.state.messages.push({ id: crypto.randomUUID(), from: "AI DM", content: "进入投票阶段，请选择你认为最可疑的玩家。", at: Date.now() });
+      if (this.state.phase === "ending") {
+        const counts = Object.values(this.state.votes).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {});
+        const winner = Object.entries(counts).sort((a,b) => b[1]-a[1])[0]?.[0];
+        this.state.result = winner ? `票数最高的玩家：${this.state.players.find(p => p.id === winner)?.name || "未知"}。${SCRIPT.solution}` : SCRIPT.solution;
+        this.state.messages.push({ id: crypto.randomUUID(), from: "AI DM", content: "投票结束，公布本局真相。", at: Date.now() });
+      }
+    } else if (msg.type === "vote" && this.state.phase === "voting") {
+      const target = this.state.players.find(p => p.id === msg.target);
+      if (target && target.id !== playerId) this.state.votes[playerId] = target.id;
+    }
+    await this.save();
+    this.broadcast();
+  }
+}
