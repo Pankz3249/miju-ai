@@ -134,7 +134,7 @@ export class Room {
     const s = this.state;
     return {
       code: s.code, title: SCRIPT.title, intro: SCRIPT.intro,
-      players: s.players.map(p => ({ id: p.id, name: p.name, role: p.id === viewerId ? p.role : null, isHost: p.isHost, connected: !!this.sockets.has(p.id) })),
+      players: s.players.map(p => ({ id: p.id, name: p.name, role: p.id === viewerId ? p.role : null, isHost: p.isHost, isAI: !!p.isAI, personality: p.personality || null, connected: p.isAI || !!this.sockets.has(p.id) })),
       phase: s.phase, messages: s.messages.slice(-100), clues: s.publicClues,
       clueCount: s.publicClues.length, totalClues: SCRIPT.clues.length,
       votes: s.votes, result: s.result
@@ -173,9 +173,9 @@ export class Room {
       const player = this.findAuthorizedPlayer(body);
       if (!player) return json({ error: "身份凭证已失效，可能已离开或被移出房间" }, 401);
       if (player.isHost) {
-        const remaining = this.state.players.filter(p => p.id !== player.id);
+        const remaining = this.state.players.filter(p => p.id !== player.id && !p.isAI);
         if (remaining.length === 0) {
-          await this.closeRoom("房主已离开，房间自动关闭。");
+          await this.closeRoom("最后一名真人玩家已离开，房间自动关闭。");
           return json({ ok: true, closed: true });
         }
         const nextHost = remaining.find(p => this.sockets.has(p.id)) || remaining[0];
@@ -240,6 +240,67 @@ export class Room {
     }
     return json({ error: "未知接口" }, 404);
   }
+  aiRandom(min, max) { return min + Math.random() * (max - min); }
+  aiScore(bot, targetId) {
+    const memory = bot.aiMemory || (bot.aiMemory = { suspicion: {}, confidence: 0, statements: 0, lastTopic: "", knownClues: [] });
+    const target = this.state.players.find(p => p.id === targetId);
+    if (!target) return -999;
+    // 只根据 AI 自己记录的行为与证据判断；绝不读取其他玩家的隐藏角色/秘密。
+    const score = memory.suspicion[targetId] || 0;
+    const bias = bot.personality === "激进型" ? 0.45 : bot.personality === "谨慎型" ? -0.35 : 0.2;
+    return score + bias + this.aiRandom(-0.8, 0.8);
+  }
+  aiBestSuspect(bot) {
+    const others = this.state.players.filter(p => p.id !== bot.id);
+    return others.map(p => ({ player: p, score: this.aiScore(bot, p.id) })).sort((a,b) => b.score-a.score)[0]?.player || null;
+  }
+  aiSpeak(trigger, actorName) {
+    const bots = this.state.players.filter(p => p.isAI);
+    if (!bots.length) return;
+    const add = (from, content) => this.state.messages.push({ id: crypto.randomUUID(), from, content, at: Date.now() });
+    const clueCount = this.state.publicClues.length;
+    const selected = [...bots].sort(() => Math.random() - 0.5).slice(0, trigger === "开局" ? Math.min(2,bots.length) : 1);
+    for (const bot of selected) {
+      const memory = bot.aiMemory || (bot.aiMemory = { suspicion: {}, confidence: 0, statements: 0, lastTopic: "", knownClues: [] });
+      const suspect = this.aiBestSuspect(bot);
+      const suspectName = suspect?.name || "守夜人";
+      let line = "我想先把目前的证词和线索对一遍，暂时不急着下结论。";
+      if (bot.role === "guard") {
+        if (clueCount >= 3) line = bot.personality === "狡猾型" ? "便笺只能说明有人提到钥匙，不能证明是谁动的。我认为窗台那道痕迹也值得查，别被单一方向带偏。" : "值班室确实由我负责，但负责保管不等于使用过钥匙。希望大家别只凭职责就认定我有问题。";
+        else line = "我那晚按惯例巡逻，值班室的钥匙管理一直很严格。现在还不能排除其他可能。";
+      } else if (trigger === "开局") {
+        line = bot.personality === "激进型" ? "大家最好先说清楚案发前后的行踪，谁都别急着把自己摘干净。" : bot.personality === "谨慎型" ? "我建议先整理时间线。现在每个人都有秘密，但秘密不等于罪证。" : "我觉得这件事没那么简单，尤其要留意那些看起来过于明显的证据。";
+      } else if (trigger === "发现线索") {
+        if (clueCount === 1) line = "门锁附近有封蜡，说明备用钥匙值得调查，但目前还不能锁定具体是谁。";
+        else if (clueCount === 2) line = "时钟慢了十七分钟，这会影响所有人的时间证词。先统一时间再判断不在场证明。";
+        else if (clueCount === 3) line = bot.personality === "激进型" ? `便笺把调查方向指向值班室，我现在最想追问${suspectName}。` : "备用钥匙和便笺确实重要，但还要看有没有独立证据印证。";
+        else line = "窗外没有对应脚印，窗台划痕很可能是伪装。门锁、时钟和便笺应该放在一起看。";
+      } else if (trigger === "玩家发言") {
+        line = bot.personality === "激进型" ? `${actorName || "你"}，你刚才的说法需要解释一下：它和目前的时间线能对得上吗？` : bot.personality === "狡猾型" ? "我不确定大家是不是被某条显眼线索牵着走了。也许应该先排除伪造现场的可能。" : "我听到了。能不能补充一下你这个判断对应的是哪一条证据？";
+      } else if (trigger === "讨论") {
+        const reveal = Math.random() < (bot.personality === "谨慎型" ? 0.35 : 0.72);
+        if (reveal && bot.role === "detective") line = "我之前收到过一封匿名信，上面写着‘别相信走廊的钟’。现在看来，这句话可能和时钟偏差有关。";
+        else if (reveal && bot.role === "doctor") line = "我需要补充一点：我判断死者的死亡时间可能比最初推测更早，只是当时不确定是否应该说出来。";
+        else if (reveal && bot.role === "writer") line = "我确实修改过自己的行程记录。那晚我私下找过沈砚谈判，但这不代表我杀了他。";
+        else line = bot.personality === "谨慎型" ? `目前我对${suspectName}有一些疑问，但证据链还需要补全。` : bot.personality === "激进型" ? `我现在更怀疑${suspectName}，希望当事人正面回应钥匙和时间线的问题。` : `我暂时不想跟着多数人的方向走。${suspectName}有疑点，但也可能有人在利用这些疑点误导我们。`;
+      }
+      // 性格与随机波动会改变表达和判断；不让所有 AI 永远给出同一答案。
+      if (Math.random() < (bot.personality === "谨慎型" ? 0.28 : 0.12)) line = "我还没有足够把握。先别急着投票，最好再核对一下证据之间是否真的互相印证。";
+      add(bot.name, line);
+      memory.statements++;
+      memory.lastTopic = trigger;
+    }
+  }
+  aiVote() {
+    for (const bot of this.state.players.filter(p => p.isAI)) {
+      const target = this.aiBestSuspect(bot);
+      if (target) {
+        this.state.votes[bot.id] = target.id;
+        this.state.messages.push({ id: crypto.randomUUID(), from: "投票记录", content: `${bot.name} 已提交投票。`, at: Date.now() });
+      }
+    }
+  }
+
   async handleMessage(playerId, msg) {
     const player = this.state.players.find(p => p.id === playerId);
     if (!player) return;
@@ -250,12 +311,24 @@ export class Room {
       const content = String(msg.content || "").trim().slice(0, 500);
       if (!content) return;
       addMessage(player.name, content);
+      this.aiSpeak("玩家发言", player.name);
     } else if (msg.type === "start" && player.isHost && !this.state.started) {
-      if (this.state.players.length < 2) {
-        this.send(this.sockets.get(playerId), { type: "notice", text: "至少需要2名真人玩家才能开始。" }); return;
+      // 真人不足四席时，用本地规则 AI 补齐；不调用任何外部模型/API。
+      const botProfiles = [
+        { name: "林知夏（AI）", personality: "谨慎型" },
+        { name: "周闻（AI）", personality: "激进型" },
+        { name: "许沉（AI）", personality: "狡猾型" }
+      ];
+      const seats = [...this.state.players];
+      let botIndex = 0;
+      while (seats.length < MAX_PLAYERS) {
+        const profile = botProfiles[botIndex % botProfiles.length];
+        seats.push({ id: `ai-${crypto.randomUUID()}`, name: profile.name, role: null, isHost: false, isAI: true, personality: profile.personality, aiMemory: { suspicion: {}, confidence: 0, statements: 0, lastTopic: "", knownClues: [] } });
+        botIndex++;
       }
-      const assignedRoles = shuffledRoles(this.state.players.length);
-      this.state.players.forEach((p, index) => { p.role = assignedRoles[index].id; });
+      const assignedRoles = shuffledRoles(MAX_PLAYERS);
+      seats.forEach((p, index) => { p.role = assignedRoles[index].id; });
+      this.state.players = seats;
       this.state.started = true;
       this.state.phase = "investigation1";
       this.state.publicClues = [];
@@ -263,6 +336,9 @@ export class Room {
       this.state.messages = [];
       dm("欢迎来到雾夜山庄。请先阅读各自的角色档案和秘密。第一轮调查开始：你们有时间检查现场、询问管家。先找到两条线索，才能进入讨论。不要急着投票，真相需要证据。");
       dm("调查提示：点击「调查现场」获取第一条证据；每轮调查可发现两条线索。公共线索会同步给所有玩家。");
+      const bots = this.state.players.filter(p => p.isAI);
+      if (bots.length) dm(`本局已由规则 AI 补齐阵容：${bots.map(p => `${p.name}（${p.personality}）`).join("、")}。它们拥有独立角色秘密和线索判断，不会读取其他角色的秘密。`);
+      this.aiSpeak("开局", null);
     } else if (msg.type === "investigate" && this.state.started &&
       (this.state.phase === "investigation1" || this.state.phase === "investigation2")) {
       const limit = this.state.phase === "investigation1" ? 2 : 4;
@@ -272,8 +348,24 @@ export class Room {
       const clue = SCRIPT.clues[this.state.publicClues.length];
       if (clue) {
         this.state.publicClues.push(clue);
+        for (const bot of this.state.players.filter(p => p.isAI)) {
+          bot.aiMemory = bot.aiMemory || { suspicion: {}, confidence: 0, statements: 0, lastTopic: "", knownClues: [] };
+          bot.aiMemory.knownClues = [...(bot.aiMemory.knownClues || []), this.state.publicClues.length - 1];
+          bot.aiMemory.confidence = Math.min(0.85, 0.12 + bot.aiMemory.knownClues.length * 0.15);
+          const candidates = this.state.players.filter(p => p.id !== bot.id);
+          if (candidates.length) {
+            // 每名 AI 独立形成怀疑：便笺出现后会更关注某位玩家，但不保证猜中。
+            const weight = this.state.publicClues.length === 3 ? (bot.personality === "激进型" ? 1.8 : 1.1) : 0.35;
+            const pick = candidates[Math.floor(Math.random() * candidates.length)];
+            bot.aiMemory.suspicion[pick.id] = (bot.aiMemory.suspicion[pick.id] || 0) + weight;
+            if (this.state.publicClues.length === 4 && bot.personality === "谨慎型") {
+              for (const id of Object.keys(bot.aiMemory.suspicion)) bot.aiMemory.suspicion[id] *= 0.88;
+            }
+          }
+        }
         addMessage("调查记录", `发现新线索【${clue.title}】：${clue.text}`);
         dm(clue.hint);
+        this.aiSpeak("发现线索", player.name);
         if (this.state.publicClues.length === limit) {
           dm(this.state.phase === "investigation1"
             ? "第一轮两条线索已全部发现。请进入自由讨论，交换各自的时间线和角色秘密。"
@@ -310,6 +402,7 @@ export class Room {
         answer = "周伯：「每个人都有不愿说的事。医生知道死亡时间，作家改过行程，侦探收到过匿名信，守夜人负责钥匙和监控。请不要把‘有秘密’直接等同于‘是凶手’。」";
       }
       addMessage("管家周伯", answer);
+      this.aiSpeak("玩家发言", player.name);
     } else if (msg.type === "next" && player.isHost && this.state.started) {
       const transitions = { investigation1:"discussion1", discussion1:"investigation2", investigation2:"discussion2", discussion2:"voting", voting:"ending" };
       if (this.state.phase === "investigation1" && this.state.publicClues.length < 2) {
@@ -324,10 +417,10 @@ export class Room {
         this.send(this.sockets.get(playerId), { type: "notice", text: "还没有任何投票，请至少完成一票后再公布结局。" }); return;
       }
       this.state.phase = next;
-      if (next === "discussion1") dm("进入第一轮讨论。请每位玩家说明案发前后的行踪，并解释自己的秘密。重点讨论：备用钥匙可能被谁接触？走廊钟的时间是否可信？");
+      if (next === "discussion1") { dm("进入第一轮讨论。请每位玩家说明案发前后的行踪，并解释自己的秘密。重点讨论：备用钥匙可能被谁接触？走廊钟的时间是否可信？"); this.aiSpeak("讨论", null); }
       if (next === "investigation2") dm("进入第二轮调查。第一轮讨论后，你们可以继续搜查剩余区域。请点击「调查现场」发现第三、第四条线索。");
-      if (next === "discussion2") dm("四条线索已经齐全。进入最终讨论：窗台划痕是否是真正的入侵痕迹？备用钥匙、时钟偏差和各人的证词能否组成完整时间线？");
-      if (next === "voting") dm("证据已经全部公开。请先在讨论区说明你的推理，再投票选择你认为的凶手。投票结果会与预设真相核对，不会简单把最高票当成事实。");
+      if (next === "discussion2") { dm("四条线索已经齐全。进入最终讨论：窗台划痕是否是真正的入侵痕迹？备用钥匙、时钟偏差和各人的证词能否组成完整时间线？"); this.aiSpeak("讨论", null); }
+      if (next === "voting") { dm("证据已经全部公开。请先在讨论区说明你的推理，再投票选择你认为的凶手。投票结果会与预设真相核对，不会简单把最高票当成事实。"); this.aiSpeak("讨论", null); this.aiVote(); }
       if (next === "ending") {
         const counts = Object.values(this.state.votes).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {});
         const ranked = Object.entries(counts).sort((a,b) => b[1]-a[1]);
