@@ -17,7 +17,12 @@ main{width:min(960px,94vw);margin:32px auto}.brand{display:flex;align-items:cent
 </section>
 <section id="game" class="hidden">
 <div class="panel hero"><div class="row" style="justify-content:space-between"><span class="pill">房间邀请码：<b id="roomCode"></b></span><span class="phase" id="phase">等待玩家</span></div><h2 id="scriptTitle">雾夜山庄</h2><p id="scriptIntro" class="muted"></p><div class="row"><button class="secondary" id="copyCode">复制邀请码</button><button id="startBtn">房主：开始游戏</button><button class="secondary hidden" id="nextBtn">推进下一阶段</button><button class="secondary" id="leaveBtn">离开房间</button><button class="secondary hidden" id="dissolveBtn">解散房间</button></div></div>
-<div class="grid"><div class="panel"><h2>你的角色</h2><div id="myRole" class="secret panel"><b>等待分配角色…</b></div><h2 style="margin-top:18px">玩家列表</h2><div id="players" class="players"></div></div><div class="panel"><h2>公共线索</h2><div id="clues" class="muted">游戏开始后，DM 会逐步发放线索。</div><h2 style="margin-top:18px">投票</h2><div id="votes" class="row"></div><div id="result"></div></div></div>
+<div class="grid"><div class="panel"><h2>你的角色</h2><div id="myRole" class="secret panel"><b>等待分配角色…</b></div><h2 style="margin-top:18px">玩家列表</h2><div id="players" class="players"></div></div><div class="panel"><h2>公共线索</h2><div id="clues" class="muted">游戏开始后，DM 会逐步发放线索。</div>
+<h2 style="margin-top:18px">调查行动</h2><p id="investigationHint" class="muted">开局后按 DM 指引搜证。每轮需找到两条线索。</p>
+<button id="investigateBtn" class="secondary">调查现场，寻找线索</button>
+<h2 style="margin-top:18px">询问管家</h2><input id="npcInput" maxlength="240" placeholder="例如：备用钥匙在哪里？走廊钟几点？">
+<button id="askBtn" class="secondary">向管家提问</button>
+<h2 style="margin-top:18px">投票</h2><div id="votes" class="row"></div><div id="result"></div></div></div>
 <div class="panel"><h2>公共讨论区</h2><div id="chat" class="chat"></div><div class="row" style="margin-top:10px"><input id="chatInput" placeholder="输入发言…" maxlength="500" style="flex:1;margin:0"><button id="sendBtn">发送</button></div><div class="row" style="margin-top:12px"><button class="secondary" id="speakBtn">朗读 DM 消息</button><span class="muted" id="connection">尚未连接</span></div></div>
 <div class="muted sub">提示：每位玩家的角色秘密仅发送给该玩家；公共讨论内容对全房间可见。</div>
 </section>
@@ -100,7 +105,7 @@ async function dissolveRoom(){
 }
 $("leaveBtn").onclick=leaveRoom;
 $("dissolveBtn").onclick=dissolveRoom;
-const phases={lobby:"等待玩家",investigation:"调查阶段",discussion:"自由讨论",voting:"投票阶段",ending:"结局揭晓"};
+const phases={lobby:"等待玩家",investigation1:"第一轮调查",discussion1:"第一轮讨论",investigation2:"第二轮调查",discussion2:"最终讨论",voting:"最终投票",ending:"结局揭晓"};
 function send(payload){
   if(!socket || socket.readyState!==WebSocket.OPEN){
     $("connection").textContent="连接尚未就绪，操作未发送；请稍后重试。";
@@ -115,10 +120,30 @@ function send(payload){
   }
 }
 function roleName(id){return ({detective:"侦探",doctor:"医生",writer:"作家",guard:"守夜人"})[id]||"待分配"}
-function render(){const s=lastState,m=lastMe;if(!s)return;$("scriptTitle").textContent=s.title;$("scriptIntro").textContent=s.intro;$("phase").textContent=phases[s.phase]||s.phase;$("myRole").innerHTML=m&&m.role?`<b>${roleName(m.role)}</b><p>${m.intro||""}</p><hr><b>你的秘密</b><p>${m.secret||""}</p>`:"<b>等待开局后随机分配角色…</b>";$("players").innerHTML=s.players.map(p=>`<div class="player"><b>${escapeHtml(p.name)}</b><div class="muted">${p.role?roleName(p.role):"等待分配角色"} ${p.isHost?"· 房主":""}</div><small>${p.connected?"在线":"离线"}</small>${m&&s.players.some(x=>x.id===m.id&&x.isHost)&&!p.isHost?`<button class="secondary" style="margin-top:8px;padding:6px 10px" data-kick="${p.id}">移出房间</button>`:""}</div>`).join("");
-document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{if(confirm("确定将这名玩家移出房间？"))send({type:"kick",target:b.dataset.kick})});$("clues").innerHTML=s.clues.length?s.clues.map(c=>`<div class="clue">${escapeHtml(c)}</div>`).join(""):"游戏开始后，DM 会逐步发放线索。";$("chat").innerHTML=s.messages.map(x=>`<div class="msg"><b>${escapeHtml(x.from)}：</b>${escapeHtml(x.content)}</div>`).join("");$("chat").scrollTop=$("chat").scrollHeight;const amHost=!!(m&&s.players.find(p=>p.id===m.id)?.isHost);$("dissolveBtn").classList.toggle("hidden",!amHost);$("startBtn").classList.toggle("hidden",!amHost||s.phase!=="lobby");$("nextBtn").classList.toggle("hidden",!amHost||s.phase==="lobby"||s.phase==="ending");$("nextBtn").textContent=s.phase==="voting"?"公布结局":"推进下一阶段";$("votes").innerHTML=s.phase==="voting"?s.players.filter(p=>p.id!==m.id).map(p=>`<button class="secondary" data-vote="${p.id}">投给 ${escapeHtml(p.name)}</button>`).join(""):"投票阶段开放后可在此选择。";document.querySelectorAll("[data-vote]").forEach(b=>b.onclick=()=>send({type:"vote",target:b.dataset.vote}));$("result").textContent=s.result||""}
+function render(){
+  const s=lastState,m=lastMe;
+  if(!s)return;
+  $("scriptTitle").textContent=s.title;$("scriptIntro").textContent=s.intro;$("phase").textContent=phases[s.phase]||s.phase;
+  $("myRole").innerHTML=m&&m.role?`<b>${roleName(m.role)}</b><p>${escapeHtml(m.intro||"")}</p><hr><b>你的秘密</b><p>${escapeHtml(m.secret||"")}</p>`:"<b>等待开局后随机分配角色…</b>";
+  $("players").innerHTML=s.players.map(p=>`<div class="player"><b>${escapeHtml(p.name)}</b><div class="muted">${p.role?roleName(p.role):(s.phase==="lobby"?"等待分配角色":"角色私密")} ${p.isHost?"· 房主":""}</div><small>${p.connected?"在线":"离线"}</small>${m&&s.players.some(x=>x.id===m.id&&x.isHost)&&!p.isHost?`<button class="secondary" style="margin-top:8px;padding:6px 10px" data-kick="${p.id}">移出房间</button>`:""}</div>`).join("");
+  document.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{if(confirm("确定将这名玩家移出房间？"))send({type:"kick",target:b.dataset.kick})});
+  $("clues").innerHTML=s.clues.length?s.clues.map((c,i)=>`<div class="clue"><b>线索${i+1}：${escapeHtml(c.title||"现场发现")}</b><div>${escapeHtml(c.text||String(c))}</div></div>`).join(""):"游戏开始后，DM 会逐步发放线索。";
+  $("investigationHint").textContent=s.phase==="investigation1"?`第一轮调查：已发现 ${Math.min(s.clueCount,2)}/2 条线索。找到两条后才能进入讨论。`:s.phase==="investigation2"?`第二轮调查：已发现 ${Math.max(0,s.clueCount-2)}/2 条新线索。找到全部四条后才能进入最终讨论。`:`当前阶段：${phases[s.phase]||s.phase}。可以继续在公共讨论区交流证据。`;
+  const canInvestigate=(s.phase==="investigation1"&&s.clueCount<2)||(s.phase==="investigation2"&&s.clueCount<4);
+  $("investigateBtn").classList.toggle("hidden",!canInvestigate);$("askBtn").disabled=!s.phase||s.phase==="lobby"||s.phase==="ending";
+  $("chat").innerHTML=s.messages.map(x=>`<div class="msg"><b>${escapeHtml(x.from)}：</b>${escapeHtml(x.content)}</div>`).join("");$("chat").scrollTop=$("chat").scrollHeight;
+  const amHost=!!(m&&s.players.find(p=>p.id===m.id)?.isHost);
+  $("dissolveBtn").classList.toggle("hidden",!amHost);$("startBtn").classList.toggle("hidden",!amHost||s.phase!=="lobby");
+  $("nextBtn").classList.toggle("hidden",!amHost||s.phase==="lobby"||s.phase==="ending");
+  $("nextBtn").textContent=({investigation1:"结束第一轮调查",discussion1:"开始第二轮调查",investigation2:"结束第二轮调查",discussion2:"进入最终投票",voting:"公布结局"})[s.phase]||"推进下一阶段";
+  $("votes").innerHTML=s.phase==="voting"?s.players.filter(p=>p.id!==m.id).map(p=>`<button class="secondary" data-vote="${p.id}">${s.votes&&s.votes[m.id]===p.id?"已投给 ":"投给 "}${escapeHtml(p.name)}</button>`).join(""):"投票阶段开放后可在此选择。";
+  document.querySelectorAll("[data-vote]").forEach(b=>b.onclick=()=>send({type:"vote",target:b.dataset.vote}));$("result").textContent=s.result||"";
+}
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-$("startBtn").onclick=()=>send({type:"start"});$("nextBtn").onclick=()=>send({type:"next"});$("sendBtn").onclick=()=>{const v=$("chatInput").value.trim();if(v&&send({type:"chat",content:v}))$("chatInput").value=""};$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click()});
+$("startBtn").onclick=()=>send({type:"start"});$("nextBtn").onclick=()=>send({type:"next"});
+$("investigateBtn").onclick=()=>send({type:"investigate"});
+$("askBtn").onclick=()=>{const q=$("npcInput").value.trim();if(q&&send({type:"ask",content:q}))$("npcInput").value=""};
+$("npcInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("askBtn").click()});$("sendBtn").onclick=()=>{const v=$("chatInput").value.trim();if(v&&send({type:"chat",content:v}))$("chatInput").value=""};$("chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendBtn").click()});
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(roomCode);$("copyCode").textContent="已复制"}catch{$("copyCode").textContent=roomCode}};
 $("speakBtn").onclick=()=>{if(!lastState)return;const latest=[...lastState.messages].reverse().find(x=>x.from==="AI DM");if(!latest){speechSynthesis.speak(new SpeechSynthesisUtterance("欢迎来到雾夜山庄。"));return}const u=new SpeechSynthesisUtterance(latest.content);u.lang="zh-CN";speechSynthesis.speak(u)};
 const saved=localStorage.getItem("miju-session");if(saved){try{const s=JSON.parse(saved);roomCode=s.roomCode;playerId=s.playerId;recoveryToken=s.token||"";$("home").classList.add("hidden");$("game").classList.remove("hidden");$("roomCode").textContent=roomCode;connect()}catch{localStorage.removeItem("miju-session")}}
