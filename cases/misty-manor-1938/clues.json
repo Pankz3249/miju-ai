@@ -1,0 +1,14 @@
+{
+  "clues": [
+    {"id":"S11","title":"银质袖扣残片","visibility":"public_when_unlocked","proof_scope":["相关衣物曾与书房现场接触"],"does_not_prove":["接触时间","杀人行为","凶手身份"]},
+    {"id":"S13","title":"书房电话与通话证人","visibility":"public_when_unlocked","proof_scope":["21:38沈怀山仍然活着","死亡发生在21:38之后"],"does_not_prove":["具体死亡分钟"]},
+    {"id":"S14","title":"袖扣断口比对","visibility":"public_when_unlocked","requires":["S11"],"proof_scope":["比对S11与许承安袖扣的关联"],"does_not_prove":["具体接触时间","杀人行为"]},
+    {"id":"S15","title":"铜镇纸藏匿位置","visibility":"public_when_unlocked","location":"许承安私人深棕色文件夹夹层","proof_scope":["铜镇纸被藏匿于许承安文件夹"],"does_not_prove":["铜镇纸就是致伤物"]},
+    {"id":"S16","title":"原始账册藏匿位置","visibility":"public_when_unlocked","location":"秘书办公区域旧账整理文件柜内侧夹层","proof_scope":["原始账册被藏匿于该处"],"does_not_prove":["只有秘书能够接触该柜"]},
+    {"id":"S17","title":"周伯目击","visibility":"public_when_unlocked","proof_scope":["约21:55看见许承安从书房方向出来，手持扁平文件夹"],"does_not_prove":["看见许承安进入书房","看见室内行为","看见锁门","知道文件夹内容"]},
+    {"id":"A07","title":"保险赔款原始收据","visibility":"public_when_unlocked","proof_scope":["保险公司实际赔付30,000银元"]},
+    {"id":"A10","title":"保险赔款入账凭证","visibility":"public_when_unlocked","proof_scope":["实际赔付30,000银元","账面登记18,000银元","差额12,000银元进入沈怀山安排的商行之外私人资金渠道"],"does_not_prove":["林敬山侵吞差额","许德昌最终收款"]},
+    {"id":"A11","title":"许德昌账目修改记录","visibility":"public_when_unlocked","proof_scope":["许德昌修改过部分记录"],"does_not_prove":["许德昌最终收款"]}
+  ],
+  "identity_warnings": ["A06与A12可能是同一文件的不同发现层级，身份未核实前不得作为两条独立证据。", "A03与林知秋私人旧信是否为同一文件仍待核对。"]
+}

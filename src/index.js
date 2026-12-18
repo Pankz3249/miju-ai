@@ -1,21 +1,23 @@
 const MAX_PLAYERS = 4;
 const ROLES = [
-  { id: "detective", name: "侦探", intro: "你受邀调查沈砚之死，擅长梳理证词与时间线。", secret: "案发前你收到匿名信，信上写着：‘别相信走廊的钟。’你还没告诉其他人。" },
-  { id: "doctor", name: "医生", intro: "你负责确认死者状况，熟悉伤情与死亡时间。", secret: "你判断死亡时间可能早于众人最初的推测，但担心自己的判断被质疑。" },
-  { id: "writer", name: "作家", intro: "你曾为沈砚代笔，也熟悉他的私人习惯。", secret: "案发当晚你修改过自己的行程记录，因为你曾私下去找沈砚谈判。" },
-  { id: "guard", name: "守夜人", intro: "你负责山庄夜间巡逻、值班室和备用钥匙。", secret: "你就是凶手。你动过备用钥匙，并故意让走廊钟的时间误导众人。你必须掩饰自己接触过钥匙的事实。" }
+  { id: "shen_yan", name: "沈砚", intro: "沈家养子。你从小生活在沈家，却始终无法得到沈怀山关于身世的明确回答。案发当晚，你曾独自进入书房寻找身世档案。", secret: "你约在21:05进入书房寻找身世档案，约21:15离开。离开时沈怀山仍活着，正在书桌旁整理文件。你找到一份被撕去部分内容的旧出生记录，无法确认完整身世。你隐瞒进入书房，是为了保护自己的隐私。" },
+  { id: "lin_zhiqiu", name: "林知秋", intro: "林敬山之女。你长期调查二十年前怀远商行第三号仓库火灾，想还父亲一个公道。", secret: "你约在20:40进入书房与沈怀山争吵，并偷偷拿走父亲留下的旧信。旧信证明父亲曾要求重新核查商行账目，并暗示承担责任的不会只有一个人。你离开时沈怀山仍活着，之后没有再进入书房。" },
+  { id: "gu_mingyuan", name: "顾明远", intro: "沈怀山的私人医生。你长期负责他的身体状况，熟悉他的日常状态。", secret: "你约在21:20进入书房检查沈怀山，确认他当时清醒、能够正常交谈，没有立即生命危险。你之后离开，再未见过他。你曾应沈怀山要求，没有向外界完整披露他的病情；你不能据此判断具体死亡分钟。" },
+  { id: "xu_chengan", name: "许承安", intro: "沈怀山的私人秘书，许德昌之子。你熟悉商行旧账，也长期追查父亲在二十年前旧案中的责任。", secret: "你知道保险公司实际赔付30,000银元、账面只登记18,000银元，差额12,000银元进入沈怀山安排的商行之外私人资金渠道；你也知道父亲修改过部分记录并选择沉默。案发当晚你进入书房，与沈怀山争执并造成其死亡，随后拿走原始账册和铜镇纸，用备用钥匙从外侧锁门。原始账册藏在秘书办公区域“旧账整理”文件柜内侧夹层；铜镇纸藏在你私人深棕色文件夹夹层。你是真凶，必须面对证据，但不能因单一线索就被直接定罪。" }
 ];
 
 const SCRIPT = {
   title: "雾夜山庄：午夜遗嘱",
-  intro: "暴雨封山的夜晚，山庄主人沈砚被发现死于反锁的书房。四位来客各有隐情。请先搜证、核对时间线，再决定谁在说谎。",
+  intro: "1938年，江南雾夜。怀远商行创办人沈怀山邀请几位与沈家关系密切的人来到山庄。20:10，他宣布午夜将公布新遗嘱及二十年前第三号仓库火灾旧案真相。22:10，周伯发现沈怀山死于书房。四名来客各有秘密，真相必须由证据拼合。",
   clues: [
-    { title: "书房门口的蜡封", text: "门锁附近残留着新鲜的红色封蜡碎屑。门并非从内部真正反锁，有人可能使用过管家保管的备用钥匙。", hint: "这条线索说明进入方式，不直接证明凶手身份。" },
-    { title: "走廊时钟", text: "走廊时钟比大厅的标准钟慢了十七分钟。管家最初的证词使用的是走廊钟时间。", hint: "把所有人的时间线统一换算到大厅钟时间。" },
-    { title: "烧毁的便笺", text: "壁炉灰烬中拼出半张便笺：‘备用钥匙今晚放回值班室。不要让沈先生知道……’字迹与守夜人的值班记录相似。", hint: "这说明有人动过备用钥匙，但仍需与其他证据交叉验证。" },
-    { title: "窗台泥痕", text: "书房窗台有一道刻意留下的划痕，窗外泥地却没有对应的进出脚印。所谓‘有人从窗外潜入’很可能是伪造现场。", hint: "划痕是误导线索；真正的出入口更可能是书房门。" }
+    { id: "S13", title: "书房电话与21:38通话证人", text: "商行旧联系人确认，21:38曾通过山庄电话与沈怀山通话，并能确认通话者是沈怀山。这证明沈怀山在21:38仍然活着。", hint: "它只能确定死亡发生在21:38之后，不能单独确定具体死亡分钟。" },
+    { id: "S17", title: "周伯的两次经过", text: "周伯约21:55从茶水间出来经过走廊，看见许承安从书房方向出来，手持扁平文件夹。他没有看见许承安进入书房、在房内做了什么、锁门或文件夹内容。22:10他再次经过，发现门锁闭，便用正式钥匙开门发现尸体。", hint: "目击证明许承安在相关时间从书房方向出来，但不是直接目击犯罪。" },
+    { id: "S11", title: "银质袖扣残片", text: "书房现场发现一枚银质袖扣残片。它只能证明相关衣物曾与书房现场接触，不能单独确定接触时间，更不能证明杀人行为。", hint: "需要进一步比对及其他独立证据，不能把现场接触直接等同于凶手身份。" },
+    { id: "A10", title: "保险赔款入账凭证", text: "二十年前第三号仓库火灾后，保险公司实际赔付30,000银元，商行账面只登记18,000银元，差额12,000银元进入沈怀山安排的商行之外私人资金渠道。该事实不能证明林敬山侵吞差额。", hint: "区分实际赔款、账面登记与资金安排；不要把旧案责任直接等同于本案凶手。" }
   ],
-  solution: "【真相揭晓】凶手是守夜人。他知道书房备用钥匙的存放位置，利用走廊时钟慢十七分钟制造错误时间线，再在窗台留下划痕，伪装成有人从窗外潜入。烧毁的便笺和没有对应脚印的窗台泥痕相互印证。管家听到的两次敲击声发生在错误的时钟时间，因此不能作为守夜人的不在场证明。真正关键不是单独一条线索，而是备用钥匙、时钟偏差和伪造窗痕形成的证据链。"
+  solution: `【主案真相】凶手是许承安。21:38，沈怀山仍通过山庄电话与商行旧联系人通话。约21:45，许承安进入书房与沈怀山争执；21:50前后，沈怀山遭受头部钝性外力伤害死亡。许承安拿走原始账册和铜镇纸，将账册藏入秘书办公区域“旧账整理”文件柜内侧夹层，将铜镇纸藏入自己的深棕色文件夹夹层，并用备用钥匙从外侧锁门。约21:55，周伯看见许承安从书房方向出来；22:10周伯开门发现尸体。可证明的死亡时间范围是21:38之后、22:10之前，不能精确到某一分钟。法医未确认铜镇纸就是致伤物。
+
+【二十年前旧案】保险公司实际赔付30,000银元，账面只登记18,000银元，差额12,000银元进入沈怀山安排的商行之外私人资金渠道。林敬山存在管理疏漏，但没有证据证明他侵吞差额；许德昌修改过部分记录并选择沉默，但没有证据证明他最终收款；沈怀山知道差额并参与资金安排，却将主要责任推给林敬山。许承安杀人的动机，是阻止沈怀山再次把部分责任推给许德昌、逼其承认旧案，而不是为了直接占有12,000银元。`
 };
 
 function json(data, status = 200) {
@@ -29,17 +31,7 @@ function shuffledRoles(count) {
     const j = random[0] % (i + 1);
     [roles[i], roles[j]] = [roles[j], roles[i]];
   }
-  const chosen = roles.slice(0, count);
-  if (!chosen.some(role => role.id === "guard")) {
-    chosen[chosen.length - 1] = ROLES.find(role => role.id === "guard");
-    for (let i = chosen.length - 1; i > 0; i--) {
-      const random = new Uint32Array(1);
-      crypto.getRandomValues(random);
-      const j = random[0] % (i + 1);
-      [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
-    }
-  }
-  return chosen;
+  return roles.slice(0, count);
 }
 
 function roomCode() {
@@ -258,37 +250,22 @@ export class Room {
     const bots = this.state.players.filter(p => p.isAI);
     if (!bots.length) return;
     const add = (from, content) => this.state.messages.push({ id: crypto.randomUUID(), from, content, at: Date.now() });
-    const clueCount = this.state.publicClues.length;
-    const selected = [...bots].sort(() => Math.random() - 0.5).slice(0, trigger === "开局" ? Math.min(2,bots.length) : 1);
+    const lines = [
+      "我建议先把能够确认的时间点列出来，不要把推测当成证据。",
+      "每个人都有自己的秘密，但隐瞒私事不等于实施了谋杀。",
+      "旧案的责任和今晚的凶案是两个问题，不能混为一谈。",
+      "周伯的目击范围有限，我们只能依据他实际看见的内容判断。",
+      "目前还不能仅凭一件物品确定凶器或凶手，需要独立证据互相印证。"
+    ];
+    const selected = [...bots].sort(() => Math.random() - 0.5).slice(0, trigger === "开局" ? Math.min(2, bots.length) : 1);
     for (const bot of selected) {
-      const memory = bot.aiMemory || (bot.aiMemory = { suspicion: {}, confidence: 0, statements: 0, lastTopic: "", knownClues: [] });
-      const suspect = this.aiBestSuspect(bot);
-      const suspectName = suspect?.name || "守夜人";
-      let line = "我想先把目前的证词和线索对一遍，暂时不急着下结论。";
-      if (bot.role === "guard") {
-        if (clueCount >= 3) line = bot.personality === "狡猾型" ? "便笺只能说明有人提到钥匙，不能证明是谁动的。我认为窗台那道痕迹也值得查，别被单一方向带偏。" : "值班室确实由我负责，但负责保管不等于使用过钥匙。希望大家别只凭职责就认定我有问题。";
-        else line = "我那晚按惯例巡逻，值班室的钥匙管理一直很严格。现在还不能排除其他可能。";
-      } else if (trigger === "开局") {
-        line = bot.personality === "激进型" ? "大家最好先说清楚案发前后的行踪，谁都别急着把自己摘干净。" : bot.personality === "谨慎型" ? "我建议先整理时间线。现在每个人都有秘密，但秘密不等于罪证。" : "我觉得这件事没那么简单，尤其要留意那些看起来过于明显的证据。";
-      } else if (trigger === "发现线索") {
-        if (clueCount === 1) line = "门锁附近有封蜡，说明备用钥匙值得调查，但目前还不能锁定具体是谁。";
-        else if (clueCount === 2) line = "时钟慢了十七分钟，这会影响所有人的时间证词。先统一时间再判断不在场证明。";
-        else if (clueCount === 3) line = bot.personality === "激进型" ? `便笺把调查方向指向值班室，我现在最想追问${suspectName}。` : "备用钥匙和便笺确实重要，但还要看有没有独立证据印证。";
-        else line = "窗外没有对应脚印，窗台划痕很可能是伪装。门锁、时钟和便笺应该放在一起看。";
-      } else if (trigger === "玩家发言") {
-        line = bot.personality === "激进型" ? `${actorName || "你"}，你刚才的说法需要解释一下：它和目前的时间线能对得上吗？` : bot.personality === "狡猾型" ? "我不确定大家是不是被某条显眼线索牵着走了。也许应该先排除伪造现场的可能。" : "我听到了。能不能补充一下你这个判断对应的是哪一条证据？";
-      } else if (trigger === "讨论") {
-        const reveal = Math.random() < (bot.personality === "谨慎型" ? 0.35 : 0.72);
-        if (reveal && bot.role === "detective") line = "我之前收到过一封匿名信，上面写着‘别相信走廊的钟’。现在看来，这句话可能和时钟偏差有关。";
-        else if (reveal && bot.role === "doctor") line = "我需要补充一点：我判断死者的死亡时间可能比最初推测更早，只是当时不确定是否应该说出来。";
-        else if (reveal && bot.role === "writer") line = "我确实修改过自己的行程记录。那晚我私下找过沈砚谈判，但这不代表我杀了他。";
-        else line = bot.personality === "谨慎型" ? `目前我对${suspectName}有一些疑问，但证据链还需要补全。` : bot.personality === "激进型" ? `我现在更怀疑${suspectName}，希望当事人正面回应钥匙和时间线的问题。` : `我暂时不想跟着多数人的方向走。${suspectName}有疑点，但也可能有人在利用这些疑点误导我们。`;
-      }
-      // 性格与随机波动会改变表达和判断；不让所有 AI 永远给出同一答案。
-      if (Math.random() < (bot.personality === "谨慎型" ? 0.28 : 0.12)) line = "我还没有足够把握。先别急着投票，最好再核对一下证据之间是否真的互相印证。";
+      const line = trigger === "玩家发言"
+        ? `${actorName || "这位玩家"}，你刚才的判断对应哪一条已经公开的证据？我希望先核实证据范围。`
+        : lines[Math.floor(Math.random() * lines.length)];
       add(bot.name, line);
-      memory.statements++;
-      memory.lastTopic = trigger;
+      bot.aiMemory = bot.aiMemory || { suspicion: {}, confidence: 0, statements: 0, lastTopic: "", knownClues: [] };
+      bot.aiMemory.statements++;
+      bot.aiMemory.lastTopic = trigger;
     }
   }
   aiVote() {
@@ -334,8 +311,8 @@ export class Room {
       this.state.publicClues = [];
       this.state.votes = {};
       this.state.messages = [];
-      dm("欢迎来到雾夜山庄。请先阅读各自的角色档案和秘密。第一轮调查开始：你们有时间检查现场、询问管家。先找到两条线索，才能进入讨论。不要急着投票，真相需要证据。");
-      dm("调查提示：点击「调查现场」获取第一条证据；每轮调查可发现两条线索。公共线索会同步给所有玩家。");
+      dm("欢迎来到雾夜山庄。请先阅读各自的角色档案和秘密。第一轮调查开始。请先阅读各自的角色剧本，梳理个人时间线，再通过调查和询问核对证据。不要急着投票。");
+      dm("调查提示：当前版本先提供案件基础线索入口；后续将接入地点地图、独立调查条件与个人线索权限。");
       const bots = this.state.players.filter(p => p.isAI);
       if (bots.length) dm(`本局已由规则 AI 补齐阵容：${bots.map(p => `${p.name}（${p.personality}）`).join("、")}。它们拥有独立角色秘密和线索判断，不会读取其他角色的秘密。`);
       this.aiSpeak("开局", null);
@@ -368,8 +345,8 @@ export class Room {
         this.aiSpeak("发现线索", player.name);
         if (this.state.publicClues.length === limit) {
           dm(this.state.phase === "investigation1"
-            ? "第一轮两条线索已全部发现。请进入自由讨论，交换各自的时间线和角色秘密。"
-            : "第二轮调查完成。请结合全部四条线索，找出相互印证与矛盾之处。");
+            ? "第一轮基础线索已全部公开。请进入自由讨论，交换各自的时间线和角色秘密。"
+            : "第二轮基础线索已完成。请结合公开证据与各自掌握的信息，找出相互印证与矛盾之处。");
         }
       }
     } else if (msg.type === "ask" && this.state.started) {
@@ -377,29 +354,23 @@ export class Room {
       if (!question) return;
       addMessage(player.name, `（询问管家）${question}`);
       const q = question.toLowerCase();
-      let answer = "周伯沉默片刻：「我只是按吩咐做事。请把已经找到的证据放在一起看，单凭猜测我不能替任何人下结论。」";
-      if (/时钟|时间|几点|敲击|午夜|时间线/.test(q)) {
-        answer = this.state.publicClues.length >= 2
-          ? "周伯：「我听见两次敲击时，看的是走廊那只钟。后来才知道它慢了十七分钟。我不能确定声音发生在大厅钟的几点。」"
-          : "周伯：「我记得当时走廊钟快到午夜，听见书房方向有两次敲击。至于准确时间，我得承认走廊钟最近不太准。」";
-      } else if (/钥匙|门锁|备用/.test(q)) {
-        answer = this.state.publicClues.length >= 3
-          ? "周伯：「备用钥匙平时由值班人员保管。那晚我看见守夜人进过值班室，但我没有亲眼看见他开书房的门。」"
-          : "周伯：「书房有一把备用钥匙，平时放在值班室。没有房主允许，我不会随便动它。」";
-      } else if (/窗|脚印|泥|划痕|潜入/.test(q)) {
-        answer = this.state.publicClues.length >= 4
-          ? "周伯：「我检查过窗外的泥地，没有新鲜脚印。那道窗台划痕看起来像后来补上去的。有人似乎想让你们以为凶手从窗户进出。」"
-          : "周伯：「那晚雨很大。如果真有人从窗外进出，泥地通常会留下痕迹。你们可以再仔细检查窗台和外面的地面。」";
-      } else if (/便笺|纸|壁炉|烧/.test(q)) {
-        answer = this.state.publicClues.length >= 3
-          ? "周伯：「我只认得便笺上提到备用钥匙。守夜人负责值班室，但字迹是否是他的，你们最好结合值班记录判断。」"
-          : "周伯：「壁炉那晚确实烧过纸。具体是什么，我没有看清。」";
-      } else if (/守夜|监控|值班/.test(q)) {
-        answer = this.state.publicClues.length >= 3
-          ? "周伯：「守夜人说那段时间在检查监控，可值班室的记录有空白。单凭这一点不能定罪，但你们应该追问他为什么隐瞒备用钥匙的事。」"
-          : "周伯：「守夜人负责夜间巡逻和监控。那晚他声称一直在值班，不过具体时间最好等线索齐了再核对。」";
-      } else if (/医生|作家|侦探|谁|凶手|怀疑/.test(q)) {
-        answer = "周伯：「每个人都有不愿说的事。医生知道死亡时间，作家改过行程，侦探收到过匿名信，守夜人负责钥匙和监控。请不要把‘有秘密’直接等同于‘是凶手’。」";
+      let answer = "周伯沉默片刻：「我只说自己亲眼见到、亲自做过的事。没有看见的事情，我不能替任何人作证。」";
+      if (/21:38|电话|通话/.test(q)) {
+        answer = "周伯：「21:38那通电话的具体内容，我没有亲耳听全。关于通话者身份，请向当晚与沈先生通话的商行旧联系人核实。」";
+      } else if (/21:55|文件夹|许承安|秘书/.test(q)) {
+        answer = "周伯：「约21:55，我从茶水间出来经过走廊，看见许先生从书房方向出来，手里拿着一个扁平文件夹。我没有看见他进去，也不知道文件夹里装了什么。」";
+      } else if (/22:10|尸体|发现|开门/.test(q)) {
+        answer = "周伯：「22:10左右，我第二次经过书房，发现门锁着。我用平时的正式钥匙开门，进去后才发现沈先生已经倒在里面。」";
+      } else if (/钥匙|备用|门锁/.test(q)) {
+        answer = "周伯：「备用钥匙过去曾由我临时保管，但这只能说明我有过保管经历。我没有亲眼看见案发当晚是谁使用备用钥匙，也不能确认谁从外侧锁了门。」";
+      } else if (/挂钟|时钟|时间差|慢了/.test(q)) {
+        answer = "周伯：「走廊挂钟比厨房钟慢约十五分钟。客厅摆钟可以用来校准。请不要把走廊钟显示的时间直接当成准确时间。」";
+      } else if (/袖扣|铜镇纸|账册|凶器/.test(q)) {
+        answer = "周伯：「这些物品的具体情况，我没有亲眼见到完整经过。现场物品能证明什么，应以实际检查结果为准，不能由我猜测。」";
+      } else if (/林敬山|许德昌|一万二|12000|旧案|保险/.test(q)) {
+        answer = "周伯：「二十年前的账目，我不是经手人。关于赔款、账册和当年责任，请查阅原始凭证。我不能替任何人断定谁拿了钱。」";
+      } else if (/沈砚|林知秋|顾明远/.test(q)) {
+        answer = "周伯：「几位客人各有自己的来往和隐情。我只知道自己看到的事情，不会把猜测当作证词。」";
       }
       addMessage("管家周伯", answer);
       this.aiSpeak("玩家发言", player.name);
@@ -417,17 +388,17 @@ export class Room {
         this.send(this.sockets.get(playerId), { type: "notice", text: "还没有任何投票，请至少完成一票后再公布结局。" }); return;
       }
       this.state.phase = next;
-      if (next === "discussion1") { dm("进入第一轮讨论。请每位玩家说明案发前后的行踪，并解释自己的秘密。重点讨论：备用钥匙可能被谁接触？走廊钟的时间是否可信？"); this.aiSpeak("讨论", null); }
+      if (next === "discussion1") { dm("进入第一轮讨论。请每位玩家说明案发前后的行踪，并解释自己的秘密。重点讨论：21:38电话与22:10发现尸体如何限定死亡区间？周伯实际看见了什么？"); this.aiSpeak("讨论", null); }
       if (next === "investigation2") dm("进入第二轮调查。第一轮讨论后，你们可以继续搜查剩余区域。请点击「调查现场」发现第三、第四条线索。");
-      if (next === "discussion2") { dm("四条线索已经齐全。进入最终讨论：窗台划痕是否是真正的入侵痕迹？备用钥匙、时钟偏差和各人的证词能否组成完整时间线？"); this.aiSpeak("讨论", null); }
-      if (next === "voting") { dm("证据已经全部公开。请先在讨论区说明你的推理，再投票选择你认为的凶手。投票结果会与预设真相核对，不会简单把最高票当成事实。"); this.aiSpeak("讨论", null); this.aiVote(); }
+      if (next === "discussion2") { dm("四条线索已经齐全。进入最终讨论：袖扣、备用钥匙、周伯目击和失踪物品分别能证明什么、不能证明什么？"); this.aiSpeak("讨论", null); }
+      if (next === "voting") { dm("请先在讨论区说明你的推理，再投票选择你认为的凶手。请区分旧案责任与本案杀人行为。"); this.aiSpeak("讨论", null); this.aiVote(); }
       if (next === "ending") {
         const counts = Object.values(this.state.votes).reduce((a, v) => (a[v] = (a[v] || 0) + 1, a), {});
         const ranked = Object.entries(counts).sort((a,b) => b[1]-a[1]);
         const tied = ranked.length > 1 && ranked[0][1] === ranked[1][1];
         const suspect = ranked[0] ? this.state.players.find(p => p.id === ranked[0][0]) : null;
-        const correct = !!suspect && suspect.role === "guard" && !tied;
-        this.state.result = `${tied ? "投票出现平票，未能形成一致判断。" : suspect ? `玩家们投票指向：${suspect.name}（${suspect.role === "guard" ? "守夜人" : "其他角色"}）。` : "本局没有有效投票。"}\n\n${correct ? "你们找到了真正的凶手！" : "你们的投票没有准确指向真凶，或者证据尚不足以形成一致判断。"}\n\n${SCRIPT.solution}`;
+        const correct = !!suspect && suspect.role === "xu_chengan" && !tied;
+        this.state.result = `${tied ? "投票出现平票，未能形成一致判断。" : suspect ? `玩家们投票指向：${suspect.name}（${suspect.role === "xu_chengan" ? "许承安" : "其他角色"}）。` : "本局没有有效投票。"}\n\n${correct ? "你们找到了真正的凶手！" : "你们的投票没有准确指向真凶，或者证据尚不足以形成一致判断。"}\n\n${SCRIPT.solution}`;
         dm("投票结束。现在公布完整真相，请阅读结局并复盘证据链。");
       }
     } else if (msg.type === "kick" && player.isHost) {

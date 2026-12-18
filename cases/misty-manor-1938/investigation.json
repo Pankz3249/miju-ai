@@ -1,0 +1,6 @@
+{
+  "locations": ["STUDY","CORRIDOR","LIVING_ROOM","TEA_ROOM","SECRETARY_OFFICE","ARCHIVE_ROOM"],
+  "rounds": ["R1","R2","R3","FINAL"],
+  "principles": ["玩家自然语言调查，不要求猜固定问法。","线索必须由服务器按地点、轮次、前置线索和权限判断是否解锁。","猜中未解锁线索不得确认或否认。","调查失败时先澄清或给分级提示，不编造线索。","档案室核查许承安声称的文件是否存在；未发现匹配完整文件及借阅登记属于调查响应，不新增物证。"],
+  "map_ui": {"static_background_with_clickable_hotspots":true,"hotspots_are_frontend_overlay":true,"server_decides_unlock":true,"sync_public_progress":true,"private_progress_per_player":true}
+}

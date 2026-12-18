@@ -1,0 +1,10 @@
+{
+  "truth_json":"server_only",
+  "player_secret":"owner_only",
+  "public_clues":"room_public_after_unlock",
+  "private_clues":"owner_only_until_shared_or_story_unlock",
+  "host_is_not_moderator":true,
+  "host_cannot_read_other_player_secrets":true,
+  "host_cannot_read_truth":true,
+  "private_share": {"sharing_does_not_change_ownership":true,"receiver_cannot_reshare_without_permission":true,"revocation_blocks_future_access_only":true}
+}

@@ -1,0 +1,16 @@
+{
+  "title": "雾夜山庄：午夜遗嘱",
+  "year": 1938,
+  "setting": "江南雾夜山庄",
+  "victim": "沈怀山",
+  "merchant_house": "怀远商行",
+  "opening_events": [
+    {"time": "20:10", "event": "沈怀山宣布午夜公布新遗嘱及二十年前第三号仓库火灾旧案真相。"},
+    {"time": "21:38", "event": "沈怀山通过山庄电话与商行旧联系人通话；联系人确认声音及通话内容。"},
+    {"time": "22:10", "event": "周伯用正式钥匙打开书房，发现沈怀山尸体。"}
+  ],
+  "death_window": {"earliest_exclusive": "21:38", "latest_inclusive": "22:10", "precision": "不能精确到某一分钟"},
+  "theme": "一个人为了纠正二十年前的罪，是否有资格制造新的罪？",
+  "rounds": ["R1", "R2", "R3", "FINAL"],
+  "clock_facts": {"corridor_clock": "比厨房钟慢约15分钟", "calibration": "客厅摆钟用于校准"}
+}

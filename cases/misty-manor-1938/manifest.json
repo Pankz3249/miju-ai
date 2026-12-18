@@ -1,0 +1,12 @@
+{
+  "case_id": "misty-manor-1938",
+  "title": "雾夜山庄：午夜遗嘱",
+  "version": "1.0.0-draft",
+  "language": "zh-CN",
+  "genre": "剧情推理",
+  "difficulty": "中等",
+  "players": 4,
+  "duration_minutes": [120, 180],
+  "files": ["case.json", "characters.json", "clues.json", "npc_zhoubo.json", "investigation.json", "suspect_defense.json", "endings.json", "permissions.json", "truth.json"],
+  "security": {"truth_server_only": true, "client_must_not_receive_truth": true}
+}

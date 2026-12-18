@@ -1,0 +1,9 @@
+{
+  "characters": [
+    {"id":"shen_yan","name":"沈砚","role":"沈家养子","killer":false,"private_summary":"约21:05进入书房寻找身世档案，约21:15离开；离开时沈怀山仍活着。发现被撕去部分内容的旧出生记录，不能确认完整身世。隐瞒进入书房是为保护隐私。"},
+    {"id":"lin_zhiqiu","name":"林知秋","role":"林敬山之女","killer":false,"private_summary":"约20:40进入书房与沈怀山争吵并拿走父亲旧信；离开时沈怀山仍活着，之后未再进入书房。旧信要求重新核查商行账目，并暗示责任不止一人。"},
+    {"id":"gu_mingyuan","name":"顾明远","role":"沈怀山私人医生","killer":false,"private_summary":"约21:20检查沈怀山，确认其清醒、能够正常交谈，没有立即生命危险；之后离开，再未见过沈怀山。曾应要求隐瞒部分病情。"},
+    {"id":"xu_chengan","name":"许承安","role":"沈怀山私人秘书、许德昌之子","killer":true,"private_summary":"真凶。约21:45进入书房争执，21:50前后造成致命伤害；拿走原始账册与铜镇纸，使用备用钥匙从外侧锁门。账册藏于秘书办公区域旧账整理文件柜内侧夹层；铜镇纸藏于私人深棕色文件夹夹层。"}
+  ],
+  "assignment": {"player_count":4,"randomize_character_to_player":true,"killer_character_fixed":true}
+}
